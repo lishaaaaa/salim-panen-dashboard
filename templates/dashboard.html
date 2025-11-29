@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Dashboard - Salim Janjang</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f2f3f5;
+    }
+    .container {
+      padding: 1.5rem 2rem;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+    }
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      padding: 1rem 1.25rem 1.5rem;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.04);
+      margin-bottom: 1.2rem;
+    }
+    select {
+      min-width: 160px;
+      padding: 0.45rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid #ccc;
+      outline: none;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 13px;
+      min-width: 600px;
+    }
+    th, td {
+      border-bottom: 1px solid #f0f0f0;
+      padding: 0.35rem 0.6rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #fafafa;
+      border-bottom-color: #ddd;
+    }
+    .images-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .img-card {
+      width: 280px;
+      max-width: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid #eee;
+      background: #fafafa;
+    }
+    .btn-logout {
+      padding: 0.4rem 0.9rem;
+      border-radius: 999px;
+      border: 1px solid #ddd;
+      background: #fff;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.2rem;
+    }
+    @media (max-width: 900px) {
+      .charts-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h2>Dashboard Salim Janjang</h2>
+    <a href="{{ url_for('logout') }}">
+      <button class="btn-logout">Log out</button>
+    </a>
+  </header>
+
+  <!-- Filter Tanggal untuk Tabel & Foto -->
+  <div class="card">
+    <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+      <div>
+        <div style="font-size:14px;margin-bottom:4px;font-weight:500;">
+          Pilih Tanggal (Tabel & Foto)
+        </div>
+        <form method="get" action="{{ url_for('dashboard') }}">
+          <select name="date" onchange="this.form.submit()">
+            {% for d in date_options %}
+            <option value="{{ d }}" {% if d == selected_date %}selected{% endif %}>
+              {{ d }}
+            </option>
+            {% endfor %}
+          </select>
+          <!-- keep nilai filter grafik biar nggak ke-reset -->
+          <input type="hidden" name="month" value="{{ month_selected }}">
+          <input type="hidden" name="year_month" value="{{ year_for_month }}">
+          <input type="hidden" name="year_yearly" value="{{ year_for_yearly }}">
+        </form>
+      </div>
+      <div style="font-size:13px;color:#666;">
+        Menampilkan <b>{{ rows|length }}</b> baris untuk tanggal <b>{{ selected_date }}</b>.
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter Grafik Netto per Seksi -->
+  <div class="card">
+    <h3 style="margin-bottom:0.75rem;">Grafik per Seksi (Bulanan & Tahunan)</h3>
+    {% if available_years and available_months %}
+    <form method="get" action="{{ url_for('dashboard') }}" style="display:flex;gap:1rem;flex-wrap:wrap;align-items:center;">
+      <!-- keep tanggal yang sedang dipilih -->
+      <input type="hidden" name="date" value="{{ selected_date }}">
+
+      <div>
+        <div style="font-size:13px;margin-bottom:4px;">Bulan</div>
+        <select name="month">
+          {% for m in available_months %}
+          <option value="{{ m }}" {% if m == month_selected %}selected{% endif %}>
+            {{ "%02d"|format(m) }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <div style="font-size:13px;margin-bottom:4px;">Tahun (Bulanan)</div>
+        <select name="year_month">
+          {% for y in available_years %}
+          <option value="{{ y }}" {% if y == year_for_month %}selected{% endif %}>
+            {{ y }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <div style="font-size:13px;margin-bottom:4px;">Tahun (Tahunan)</div>
+        <select name="year_yearly">
+          {% for y in available_years %}
+          <option value="{{ y }}" {% if y == year_for_yearly %}selected{% endif %}>
+            {{ y }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div style="align-self:flex-end;">
+        <button type="submit" style="padding:0.45rem 0.9rem;border-radius:999px;border:none;background:#222;color:#fff;cursor:pointer;font-size:13px;">
+          Terapkan
+        </button>
+      </div>
+    </form>
+    {% else %}
+    <p style="font-size:13px;color:#555;margin-top:0.5rem;">
+      Belum ada data Netto yang dapat digunakan untuk grafik.
+    </p>
+    {% endif %}
+  </div>
+
+  <!-- Grafik per Seksi -->
+  {% if sections_info and monthly_labels and yearly_labels %}
+    {% for sec in sections_info %}
+    <div class="card">
+      <h3 style="margin-bottom:0.75rem;">Seksi {{ sec.name }}</h3>
+      <div class="charts-grid">
+        <div>
+          <h4 style="font-size:13px;margin-bottom:0.3rem;">Bulanan ({{ year_for_month }}-{{ "%02d"|format(month_selected) }})</h4>
+          <canvas id="chartMonthly_{{ sec.slug }}" height="140"></canvas>
+        </div>
+        <div>
+          <h4 style="font-size:13px;margin-bottom:0.3rem;">Tahunan ({{ year_for_yearly }})</h4>
+          <canvas id="chartYearly_{{ sec.slug }}" height="140"></canvas>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+  <div class="card">
+    <p style="font-size:13px;color:#555;">
+      Belum ada data untuk grafik per seksi.
+    </p>
+  </div>
+  {% endif %}
+
+  <!-- Gambar / Foto Bukti -->
+  <div class="card">
+    <h3 style="margin-bottom:0.75rem;">Gambar / Foto Bukti</h3>
+    {% if image_items %}
+    <div class="images-grid">
+      {% for item in image_items %}
+      <div class="img-card">
+        <iframe
+          src="{{ item.embed_url }}"
+          style="width:100%;height:380px;border:0;"
+          allow="autoplay"
+        ></iframe>
+        <div style="padding:0.4rem 0.5rem;font-size:11px;">
+          {{ item.label }}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p style="font-size:13px;color:#555;">
+      Tidak ada URL gambar di kolom <b>{{ col_image }}</b> untuk tanggal ini.
+    </p>
+    {% endif %}
+  </div>
+
+  <!-- Tabel Data -->
+  <div class="card" style="overflow-x:auto;">
+    <h3 style="margin-bottom:0.75rem;">Data Lengkap</h3>
+    {% if rows %}
+    <table>
+      <thead>
+        <tr>
+          {% for key in rows[0].keys() %}
+          <th>{{ key }}</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          {% for val in row.values() %}
+          <td>{{ val }}</td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p style="font-size:13px;color:#555;">
+      Belum ada data.
+    </p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Script grafik per seksi -->
+{% if sections_info and monthly_labels and yearly_labels %}
+<script>
+  const monthlyLabels = {{ monthly_labels|tojson }};
+  const yearlyLabels = {{ yearly_labels|tojson }};
+  const sections = {{ sections_info|tojson }};
+
+  sections.forEach(sec => {
+    const ctxMonthly = document.getElementById('chartMonthly_' + sec.slug);
+    const ctxYearly = document.getElementById('chartYearly_' + sec.slug);
+
+    if (ctxMonthly) {
+      new Chart(ctxMonthly.getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: monthlyLabels,
+          datasets: [{
+            label: 'Total Netto per Hari',
+            data: sec.monthly_values,
+            borderWidth: 2,
+            fill: true,
+            tension: 0.25
+          }]
+        },
+        options: {
+          scales: {
+            y: { beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    if (ctxYearly) {
+      new Chart(ctxYearly.getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: yearlyLabels,
+          datasets: [{
+            label: 'Total Netto per Bulan',
+            data: sec.yearly_values,
+            borderWidth: 2,
+            fill: true,
+            tension: 0.25
+          }]
+        },
+        options: {
+          scales: {
+            y: { beginAtZero: true }
+          }
+        }
+      });
+    }
+  });
+</script>
+{% endif %}
+
+</body>
+</html>
